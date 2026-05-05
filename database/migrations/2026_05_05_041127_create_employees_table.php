@@ -18,6 +18,8 @@ return new class extends Migration
             $table->string('last_name')->nullable();
             $table->string('department')->nullable();
             $table->string('position')->nullable();
+            $table->string('performance_stage')->default('On Track');
+            $table->string('avatar')->nullable();
             $table->timestamps();
         });
     }

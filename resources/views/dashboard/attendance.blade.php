@@ -1,115 +1,101 @@
 @extends('layouts.app')
 
 @section('title', 'Attendance Logs')
-@section('page-title', 'Attendance Logs')
 
 @section('content')
 
-<div class="filters">
-    <form method="GET" action="{{ route('attendance.index') }}" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;width:100%">
-        <div class="filter-group">
-            <label>Date</label>
-            <input type="date" name="date" value="{{ request('date', today()->format('Y-m-d')) }}">
+<div class="dashboard-header">
+    <div>
+        <h2>Attendance Intelligence</h2>
+        <p style="color: var(--color-text-muted); font-weight: 600;">Real-time punch records from biometric system</p>
+    </div>
+    <div class="nav-right">
+        <a href="{{ route('attendance.export', ['filename' => 'attendance_' . (request('date') ?: today()->format('Y-m-d'))] + request()->all()) }}" class="btn btn-outline btn-sm">
+            <span class="icon">⬇</span> Export Data
+        </a>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom: 32px; padding: 24px;">
+    <form method="GET" action="{{ route('attendance.index') }}" style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;">
+        <div style="display:flex; flex-direction:column; gap:8px;">
+            <label style="font-size:12px; font-weight:700; color:var(--color-text-muted);">DATE</label>
+            <input type="date" name="date" value="{{ request('date', today()->format('Y-m-d')) }}" style="padding:10px; border-radius:10px; border:1px solid var(--color-border); font-weight:600;">
         </div>
-        <div class="filter-group">
-            <label>Employee Code</label>
-            <input type="text" name="emp_code" value="{{ request('emp_code') }}" placeholder="e.g. 1, 14...">
+        <div style="display:flex; flex-direction:column; gap:8px;">
+            <label style="font-size:12px; font-weight:700; color:var(--color-text-muted);">EMPLOYEE CODE</label>
+            <input type="text" name="emp_code" value="{{ request('emp_code') }}" placeholder="Search ID..." style="padding:10px; border-radius:10px; border:1px solid var(--color-border); font-weight:600;">
         </div>
-        <div class="filter-group">
-            <label>Punch Type</label>
-            <select name="punch_state">
+        <div style="display:flex; flex-direction:column; gap:8px;">
+            <label style="font-size:12px; font-weight:700; color:var(--color-text-muted);">PUNCH TYPE</label>
+            <select name="punch_state" style="padding:10px; border-radius:10px; border:1px solid var(--color-border); font-weight:600; min-width:140px;">
                 <option value="">All Types</option>
                 <option value="0" {{ request('punch_state') == '0' ? 'selected' : '' }}>Check In</option>
                 <option value="1" {{ request('punch_state') == '1' ? 'selected' : '' }}>Check Out</option>
             </select>
         </div>
-        <div class="filter-group">
-            <label>&nbsp;</label>
-            <div style="display:flex;gap:8px">
-                <button type="submit" class="btn btn-primary">🔍 Filter</button>
-                <a href="{{ route('attendance.index') }}" class="btn btn-ghost">Reset</a>
-            </div>
-        </div>
-        <div style="margin-left:auto;display:flex;align-items:flex-end">
-            <a href="{{ route('attendance.export', ['filename' => 'attendance_' . (request('date') ?: today()->format('Y-m-d'))] + request()->all()) }}" download="attendance_{{ request('date') ?: today()->format('Y-m-d') }}.xlsx" target="_blank" class="btn btn-ghost">⬇ Export Excel</a>
+        <div style="display:flex; gap:10px;">
+            <button type="submit" class="btn btn-primary">Filter Results</button>
+            <a href="{{ route('attendance.index') }}" class="btn btn-outline">Reset</a>
         </div>
     </form>
 </div>
 
 <div class="card">
-    <div class="card-header">
-        <h3>📋 Attendance Records
-            <span style="font-size:12px;color:var(--color-muted);font-weight:400;margin-left:8px">{{ $logs->total() }} records found</span>
-        </h3>
-        <span style="font-size:13px;color:var(--color-muted)">{{ request('date', today()->format('d M Y')) }}</span>
-    </div>
     <table class="data-table">
         <thead>
             <tr>
-                <th>#</th>
-                <th>Employee</th>
-                <th>Department</th>
+                <th>Profile</th>
                 <th>Punch Time</th>
-                <th>Type</th>
+                <th>Department</th>
+                <th>Status</th>
                 <th>Terminal</th>
-                <th>Work Code</th>
             </tr>
         </thead>
         <tbody>
-            @forelse($logs as $index => $log)
-                @php $emp = $employees->firstWhere('emp_code', $log->emp_code); @endphp
+            @forelse($logs as $log)
+                @php $emp = $employees->get($log->emp_code); @endphp
                 <tr>
-                    <td style="color:var(--color-muted);font-size:12px">{{ $logs->firstItem() + $index }}</td>
                     <td>
-                        <div style="display:flex;align-items:center;gap:10px">
-                            <div class="avatar" style="width:28px;height:28px;font-size:11px">{{ strtoupper(substr($emp->first_name ?? $log->emp_code, 0, 1)) }}</div>
+                        <div class="emp-profile">
+                            <div class="emp-avatar">{{ strtoupper(substr($emp->first_name ?? $log->emp_code, 0, 1)) }}</div>
                             <div>
-                                <div style="font-weight:500;color:var(--color-text);font-size:13px">{{ $emp->first_name ?? 'Unknown' }} {{ $emp->last_name ?? '' }}</div>
-                                <div style="font-size:11px;color:var(--color-muted)">{{ $log->emp_code }}</div>
+                                <span>{{ $emp->first_name ?? 'Unknown' }} {{ $emp->last_name ?? '' }}</span>
+                                <div style="font-size:11px; color:var(--color-text-muted);">ID: {{ $log->emp_code }}</div>
                             </div>
                         </div>
                     </td>
-                    <td style="color:var(--color-muted);font-size:13px">{{ $emp->department ?? '—' }}</td>
                     <td>
-                        <div style="font-weight:500;font-size:14px">{{ \Carbon\Carbon::parse($log->punch_time)->format('h:i A') }}</div>
-                        <div style="font-size:11px;color:var(--color-muted)">{{ \Carbon\Carbon::parse($log->punch_time)->format('d M Y') }}</div>
+                        <div style="font-weight:700;">{{ \Carbon\Carbon::parse($log->punch_time)->format('h:i A') }}</div>
+                        <div style="font-size:12px; color:var(--color-text-muted);">{{ \Carbon\Carbon::parse($log->punch_time)->format('d M Y') }}</div>
                     </td>
+                    <td>{{ $emp->department ?? 'General' }}</td>
                     <td>
                         @if($log->punch_state == '0')
-                            <span class="badge badge-in">▶ Check In</span>
+                            <span class="status-badge badge-star" style="background: #E6FFF5; color: #05CD99;">
+                                <span>▶</span> Check In
+                            </span>
                         @elseif($log->punch_state == '1')
-                            <span class="badge badge-out">◀ Check Out</span>
+                            <span class="status-badge badge-atrisk" style="background: #FFF5F5; color: #EE5D50;">
+                                <span>◀</span> Check Out
+                            </span>
                         @else
-                            <span class="badge" style="background:rgba(100,116,139,0.1);color:var(--color-muted)">— Break</span>
+                            <span class="status-badge badge-ontrack" style="background: #F4F7FE; color: #4318FF;">
+                                <span>—</span> Break
+                            </span>
                         @endif
                     </td>
-                    <td style="font-size:13px;color:var(--color-muted)">{{ $log->terminal_alias ?? '—' }}</td>
-                    <td style="font-size:13px;color:var(--color-muted)">{{ $log->work_code ?? '—' }}</td>
+                    <td style="color:var(--color-text-muted); font-size:13px;">{{ $log->terminal_alias ?? 'Terminal 1' }}</td>
                 </tr>
             @empty
-                <tr><td colspan="7" style="text-align:center;padding:48px;color:var(--color-muted)">No records found for the selected filters.</td></tr>
+                <tr><td colspan="5" style="text-align:center; padding:60px; color:var(--color-text-muted); font-weight:600;">No attendance records found.</td></tr>
             @endforelse
         </tbody>
     </table>
 
-    {{-- Pagination --}}
     @if($logs->hasPages())
-    <div class="pagination">
-        @if($logs->onFirstPage())
-            <span class="page-link" style="opacity:0.3">← Prev</span>
-        @else
-            <a href="{{ $logs->previousPageUrl() }}&{{ http_build_query(request()->except('page')) }}" class="page-link">← Prev</a>
-        @endif
-
-        @foreach($logs->getUrlRange(max(1, $logs->currentPage()-2), min($logs->lastPage(), $logs->currentPage()+2)) as $page => $url)
-            <a href="{{ $url }}" class="page-link {{ $page == $logs->currentPage() ? 'active' : '' }}">{{ $page }}</a>
-        @endforeach
-
-        @if($logs->hasMorePages())
-            <a href="{{ $logs->nextPageUrl() }}&{{ http_build_query(request()->except('page')) }}" class="page-link">Next →</a>
-        @else
-            <span class="page-link" style="opacity:0.3">Next →</span>
-        @endif
+    <div style="padding:24px; border-top:1px solid var(--color-border); display:flex; justify-content:center; gap:8px;">
+        {{ $logs->appends(request()->all())->links() }}
     </div>
     @endif
 </div>

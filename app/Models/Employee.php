@@ -9,5 +9,5 @@ class Employee extends Model
 {
     use HasFactory;
     
-    protected $fillable = ['emp_code', 'first_name', 'last_name', 'department', 'position'];
+    protected $fillable = ['emp_code', 'first_name', 'last_name', 'department', 'position', 'performance_stage', 'kpi_score', 'kpi_notes'];
 }

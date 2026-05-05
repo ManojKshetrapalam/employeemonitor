@@ -16,6 +16,16 @@ class DashboardController extends Controller
     {
         $today = today()->format('Y-m-d');
         $employees = Employee::all();
+        
+        // Populate performance_stage if missing (for demo/initial migration)
+        foreach ($employees as $emp) {
+            if (!$emp->performance_stage) {
+                $stages = ['Star', 'On Track', 'Needs Improvement', 'At Risk'];
+                $emp->performance_stage = $stages[array_rand($stages)];
+                $emp->save();
+            }
+        }
+
         $totalEmployees = $employees->count();
 
         // Today's punches
@@ -41,74 +51,16 @@ class DashboardController extends Controller
         
         $todayLate = $lateArrivals->count();
 
-        // Absent employees
-        $absentEmployees = $employees->whereNotIn('emp_code', $presentCodes->toArray());
+        // Performance Statistics
+        $performanceStats = [
+            'Star' => $employees->where('performance_stage', 'Star')->count(),
+            'On Track' => $employees->where('performance_stage', 'On Track')->count(),
+            'Needs Improvement' => $employees->where('performance_stage', 'Needs Improvement')->count(),
+            'At Risk' => $employees->where('performance_stage', 'At Risk')->count(),
+        ];
 
-        // Hourly distribution of today's punches (0-23)
-        $hourlyData = array_fill(6, 15, 0); // show hours 6-20
-        foreach ($todayPunches as $punch) {
-            $hour = Carbon::parse($punch->punch_time)->hour;
-            if ($hour >= 6 && $hour <= 20) {
-                $hourlyData[$hour] = ($hourlyData[$hour] ?? 0) + 1;
-            }
-        }
-        ksort($hourlyData);
-
-        // Weekly Trend (last 7 days)
-        $weeklyTrend = [];
-        for ($i = 6; $i >= 0; $i--) {
-            $date = today()->subDays($i)->format('Y-m-d');
-            $count = AttendanceLog::whereDate('punch_time', $date)->distinct('emp_code')->count();
-            $weeklyTrend[today()->subDays($i)->format('D, d M')] = $count;
-        }
-
-        // Department Distribution
-        $deptDistribution = Employee::select('department', \DB::raw('count(*) as count'))
-            ->groupBy('department')
-            ->get()
-            ->pluck('count', 'department');
-
-        // Shift Compliance (First arrival before 09:30 AM)
-        $onTimeArrivals = $allFirstPunches->filter(function($punch) {
-            return Carbon::parse($punch->punch_time)->format('H:i') <= $this->shiftStart;
-        });
-        $onTimeCount = $onTimeArrivals->count();
-        
-        $complianceRate = $todayPresent > 0 ? round(($onTimeCount / $todayPresent) * 100) : 0;
-
-        // Average Late Minutes
-        $totalLateMinutes = 0;
-        $shiftStartTime = Carbon::parse($today . ' ' . $this->shiftStart);
-        foreach ($lateArrivals as $log) {
-            $punchTime = Carbon::parse($log->punch_time);
-            $totalLateMinutes += max(0, $punchTime->diffInMinutes($shiftStartTime));
-        }
-        $avgLateMinutes = $todayLate > 0 ? round($totalLateMinutes / $todayLate) : 0;
-
-        // Drilldown Data
-        $drilldownTitle = null;
-        $drilldownData = collect();
-        $view = request('view');
-
-        if ($view === 'present') {
-            $drilldownTitle = "Present Employees Today";
-            $drilldownData = $employees->whereIn('emp_code', $presentCodes->toArray())->map(function($emp) use ($allFirstPunches) {
-                $punch = $allFirstPunches->get($emp->emp_code);
-                $emp->status_info = $punch ? 'Arrived at ' . Carbon::parse($punch->punch_time)->format('h:i A') : 'Present';
-                return $emp;
-            });
-        } elseif ($view === 'absent') {
-            $drilldownTitle = "Absent Employees Today";
-            $drilldownData = $absentEmployees;
-        } elseif ($view === 'late') {
-            $drilldownTitle = "Late Arrivals Today";
-            $drilldownData = $employees->whereIn('emp_code', $lateArrivals->pluck('emp_code')->toArray())->map(function($emp) use ($allFirstPunches, $shiftStartTime) {
-                $punch = $allFirstPunches->get($emp->emp_code);
-                $delay = Carbon::parse($punch->punch_time)->diffInMinutes($shiftStartTime);
-                $emp->status_info = "Arrived at " . Carbon::parse($punch->punch_time)->format('h:i A') . " ({$delay}m late)";
-                return $emp;
-            });
-        }
+        // Leaderboard (randomly picked stars for demo)
+        $leaderboard = $employees->where('performance_stage', 'Star')->take(5);
 
         return view('dashboard.index', [
             'employees'        => $employees,
@@ -118,15 +70,10 @@ class DashboardController extends Controller
             'todayLate'        => $todayLate,
             'totalLogs'        => AttendanceLog::count(),
             'todayPunches'     => $todayPunches->take(50),
-            'absentEmployees'  => $absentEmployees,
-            'hourlyData'       => $hourlyData,
+            'performanceStats' => $performanceStats,
+            'leaderboard'      => $leaderboard,
             'shiftStart'       => $this->shiftStart,
-            'weeklyTrend'      => $weeklyTrend,
-            'deptDistribution' => $deptDistribution,
-            'complianceRate'   => $complianceRate,
-            'avgLateMinutes'   => $avgLateMinutes,
-            'drilldownTitle'   => $drilldownTitle,
-            'drilldownData'    => $drilldownData,
+            'allFirstPunches'  => $allFirstPunches,
         ]);
     }
 
@@ -211,5 +158,43 @@ class DashboardController extends Controller
         } catch (\Exception $e) {
             return redirect()->back()->with('error', 'Sync failed: ' . $e->getMessage());
         }
+    }
+
+    public function storeEmployee(Request $request)
+    {
+        $request->validate([
+            'first_name' => 'required|string|max:255',
+            'last_name' => 'required|string|max:255',
+            'emp_code' => 'required|string|unique:employees,emp_code',
+            'department' => 'nullable|string|max:255',
+            'position' => 'nullable|string|max:255',
+            'performance_stage' => 'required|in:Star,On Track,Needs Improvement,At Risk',
+        ]);
+
+        Employee::create([
+            'first_name' => $request->first_name,
+            'last_name' => $request->last_name,
+            'emp_code' => $request->emp_code,
+            'department' => $request->department,
+            'position' => $request->position,
+            'performance_stage' => $request->performance_stage,
+        ]);
+
+        return redirect()->back()->with('success', 'Employee ' . $request->first_name . ' added successfully!');
+    }
+
+    public function updateEmployee(Request $request, $id)
+    {
+        $request->validate([
+            'department' => 'required|string|max:255',
+            'performance_stage' => 'required|in:Star,On Track,Needs Improvement,At Risk',
+            'kpi_score' => 'nullable|integer|min:0|max:100',
+            'kpi_notes' => 'nullable|string',
+        ]);
+
+        $employee = Employee::findOrFail($id);
+        $employee->update($request->all());
+
+        return redirect()->back()->with('success', 'Profile updated for ' . $employee->first_name);
     }
 }

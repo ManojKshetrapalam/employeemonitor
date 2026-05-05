@@ -9,6 +9,9 @@ Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 Route::get('/attendance', [DashboardController::class, 'attendance'])->name('attendance.index');
 Route::get('/attendance/export/{filename}.xlsx', [DashboardController::class, 'exportAttendance'])->name('attendance.export');
 Route::get('/employees', [DashboardController::class, 'employees'])->name('employees.index');
+Route::post('/employees', [DashboardController::class, 'storeEmployee'])->name('employees.store');
+Route::put('/employees/{id}', [DashboardController::class, 'updateEmployee'])->name('employees.update');
+Route::get('/leaves', [\App\Http\Controllers\LeaveController::class, 'index'])->name('leaves.index');
 Route::get('/sync', [DashboardController::class, 'syncNow'])->name('sync.run');
 
 // Reports
